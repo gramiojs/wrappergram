@@ -1,11 +1,27 @@
-import { describe, it, expect, mock, beforeEach } from "bun:test";
+import { describe, it, expect, mock, beforeEach, afterAll } from "bun:test";
 import { Telegram, TelegramError, withRetries } from "../src/index.ts";
 import type { Middleware } from "../src/types.ts";
 
 // Mock fetch globally
-const mockFetch = mock<typeof fetch>(() => Promise.resolve(new Response()));
+const originalFetch = globalThis.fetch;
+const mockFetch = mock<
+	(...args: Parameters<typeof fetch>) => ReturnType<typeof fetch>
+>(() => Promise.resolve(new Response()));
 
-globalThis.fetch = mockFetch;
+globalThis.fetch = Object.assign(mockFetch, {
+	preconnect: originalFetch.preconnect,
+});
+
+afterAll(() => {
+	globalThis.fetch = originalFetch;
+});
+
+const message = {
+	message_id: 1,
+	date: 0,
+	chat: { id: 123, type: "private" as const },
+};
+const user = { id: 123, is_bot: true, first_name: "Test" };
 
 function mockResponse(data: unknown) {
 	return new Response(JSON.stringify(data), {
@@ -33,7 +49,7 @@ describe("Telegram", () => {
 describe("api proxy", () => {
 	it("should send POST with JSON body", async () => {
 		mockFetch.mockResolvedValueOnce(
-			mockResponse({ ok: true, result: { message_id: 1 } }),
+			mockResponse({ ok: true, result: message }),
 		);
 
 		const t = new Telegram("tok");
@@ -42,7 +58,7 @@ describe("api proxy", () => {
 			text: "hello",
 		});
 
-		expect(result).toEqual({ message_id: 1 });
+		expect(result).toEqual(message);
 		expect(mockFetch).toHaveBeenCalledTimes(1);
 
 		const [url, init] = mockFetch.mock.calls[0];
@@ -87,6 +103,23 @@ describe("api proxy", () => {
 });
 
 describe("TelegramError", () => {
+	it("should propagate transport errors even with suppress", async () => {
+		const error = new TypeError("Network unavailable");
+		mockFetch.mockRejectedValueOnce(error);
+
+		const t = new Telegram("tok");
+		await expect(t.api.getMe({ suppress: true })).rejects.toBe(error);
+	});
+
+	it("should propagate invalid JSON even with suppress", async () => {
+		mockFetch.mockResolvedValueOnce(new Response("not JSON"));
+
+		const t = new Telegram("tok");
+		await expect(t.api.getMe({ suppress: true })).rejects.toBeInstanceOf(
+			SyntaxError,
+		);
+	});
+
 	it("should throw on error response by default", async () => {
 		mockFetch.mockResolvedValueOnce(
 			mockResponse({
@@ -156,9 +189,7 @@ describe("TelegramError", () => {
 
 describe("fetch options", () => {
 	it("should apply global fetchOptions", async () => {
-		mockFetch.mockResolvedValueOnce(
-			mockResponse({ ok: true, result: true }),
-		);
+		mockFetch.mockResolvedValueOnce(mockResponse({ ok: true, result: true }));
 
 		const t = new Telegram("tok", {
 			fetchOptions: {
@@ -173,9 +204,7 @@ describe("fetch options", () => {
 	});
 
 	it("should merge per-request options over global", async () => {
-		mockFetch.mockResolvedValueOnce(
-			mockResponse({ ok: true, result: true }),
-		);
+		mockFetch.mockResolvedValueOnce(mockResponse({ ok: true, result: true }));
 
 		const t = new Telegram("tok", {
 			fetchOptions: {
@@ -209,9 +238,7 @@ describe("middlewares", () => {
 			return r;
 		};
 
-		mockFetch.mockResolvedValueOnce(
-			mockResponse({ ok: true, result: true }),
-		);
+		mockFetch.mockResolvedValueOnce(mockResponse({ ok: true, result: true }));
 
 		const t = new Telegram("tok", { middlewares: [mw1, mw2] });
 		await t.api.getMe();
@@ -222,7 +249,7 @@ describe("middlewares", () => {
 	it("should allow middleware to mutate params", async () => {
 		const appendText: Middleware = async (ctx, next) => {
 			if (ctx.method === "sendMessage") {
-				(ctx.params as Record<string, unknown>).text += " (modified)";
+				ctx.params.text += " (modified)";
 			}
 			return next();
 		};
@@ -295,18 +322,33 @@ describe("middlewares", () => {
 	});
 
 	it("should skip middlewares when array is empty", async () => {
-		mockFetch.mockResolvedValueOnce(
-			mockResponse({ ok: true, result: true }),
-		);
+		mockFetch.mockResolvedValueOnce(mockResponse({ ok: true, result: user }));
 
 		const t = new Telegram("tok");
 		const result = await t.api.getMe();
 
-		expect(result).toBe(true);
+		expect(result).toEqual(user);
 	});
 });
 
 describe("withRetries", () => {
+	it("should retry suppressed Telegram errors", async () => {
+		mockFetch.mockResolvedValueOnce(
+			mockResponse({
+				ok: false,
+				error_code: 429,
+				description: "Too Many Requests",
+				parameters: { retry_after: 0.01 },
+			}),
+		);
+		mockFetch.mockResolvedValueOnce(mockResponse({ ok: true, result: user }));
+
+		const t = new Telegram("tok");
+		const result = await withRetries(() => t.api.getMe({ suppress: true }));
+		expect(result).toEqual(user);
+		expect(mockFetch).toHaveBeenCalledTimes(2);
+	});
+
 	it("should return result on success", async () => {
 		const result = await withRetries(() => Promise.resolve(42));
 		expect(result).toBe(42);
@@ -335,7 +377,7 @@ describe("withRetries", () => {
 					parameters: { retry_after: 0.01 },
 				});
 			}
-			return mockResponse({ ok: true, result: { message_id: 1 } });
+			return mockResponse({ ok: true, result: message });
 		});
 
 		const t = new Telegram("tok");
@@ -343,7 +385,7 @@ describe("withRetries", () => {
 			t.api.sendMessage({ chat_id: 1, text: "hi" }),
 		);
 
-		expect(result).toEqual({ message_id: 1 });
+		expect(result).toEqual(message);
 		expect(attempt).toBe(2);
 	});
 });

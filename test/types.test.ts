@@ -9,7 +9,11 @@ import type {
 	Suppress,
 	SuppressedAPIMethods,
 } from "../src/types.ts";
-import type { TelegramMessage, TelegramUser } from "@gramio/types";
+import type {
+	APIMethodParams,
+	TelegramMessage,
+	TelegramUser,
+} from "@gramio/types";
 
 const t = new Telegram("tok");
 
@@ -29,73 +33,82 @@ describe("Telegram class types", () => {
 
 describe("api return types", () => {
 	it("sendMessage returns Promise<TelegramMessage>", () => {
-		expectTypeOf(t.api.sendMessage({ chat_id: 1, text: "hi" })).resolves.toEqualTypeOf<TelegramMessage>();
+		expectTypeOf(() =>
+			t.api.sendMessage({ chat_id: 1, text: "hi" }),
+		).returns.resolves.toEqualTypeOf<TelegramMessage>();
 	});
 
 	it("getMe returns Promise<TelegramUser>", () => {
-		expectTypeOf(t.api.getMe()).resolves.toEqualTypeOf<TelegramUser>();
+		expectTypeOf(() =>
+			t.api.getMe(),
+		).returns.resolves.toEqualTypeOf<TelegramUser>();
 	});
 
 	it("deleteMessage returns Promise<true>", () => {
-		expectTypeOf(
+		expectTypeOf(() =>
 			t.api.deleteMessage({ chat_id: 1, message_id: 1 }),
-		).resolves.toEqualTypeOf<true>();
+		).returns.resolves.toEqualTypeOf<true>();
 	});
 
 	it("exposes the strict Bot API 10.3 parameter line", () => {
-		t.api.sendMessage({
-			chat_id: 1,
-			text: "ephemeral",
-			ephemeral_message_parameters: {
-				receiver_user_id: 2,
-				callback_query_id: "query",
-				replace_callback_query_message: true,
-			},
-		});
-		t.api.sendRichMessageDraft({
-			chat_id: 1,
-			draft_id: 3,
-			rich_message: { markdown: "thinking" },
-			can_stop: true,
-			keep_on_stop: true,
-		});
+		const checkParams = () => {
+			t.api.sendMessage({
+				chat_id: 1,
+				text: "ephemeral",
+				ephemeral_message_parameters: {
+					receiver_user_id: 2,
+					callback_query_id: "query",
+					replace_callback_query_message: true,
+				},
+			});
+			t.api.sendRichMessageDraft({
+				chat_id: 1,
+				draft_id: 3,
+				rich_message: { markdown: "thinking" },
+				can_stop: true,
+				keep_on_stop: true,
+			});
 
-		// @ts-expect-error Bot API 10.3 removed the legacy top-level alias
-		t.api.sendMessage({ chat_id: 1, text: "legacy", receiver_user_id: 2 });
+			// @ts-expect-error Bot API 10.3 removed the legacy top-level alias
+			t.api.sendMessage({ chat_id: 1, text: "legacy", receiver_user_id: 2 });
+		};
+		expectTypeOf(checkParams).returns.toBeVoid();
 	});
 });
 
 describe("suppress types", () => {
 	it("suppress: true returns TelegramError | Result", () => {
-		expectTypeOf(
+		expectTypeOf(() =>
 			t.api.sendMessage({ suppress: true, chat_id: 1, text: "hi" }),
-		).resolves.toEqualTypeOf<TelegramError<"sendMessage"> | TelegramMessage>();
+		).returns.resolves.toEqualTypeOf<
+			TelegramError<"sendMessage"> | TelegramMessage
+		>();
 	});
 
 	it("suppress: undefined returns just Result", () => {
-		expectTypeOf(
+		expectTypeOf(() =>
 			t.api.sendMessage({ suppress: undefined, chat_id: 1, text: "hi" }),
-		).resolves.toEqualTypeOf<TelegramMessage>();
+		).returns.resolves.toEqualTypeOf<TelegramMessage>();
 	});
 
 	it("no suppress returns just Result", () => {
-		expectTypeOf(
+		expectTypeOf(() =>
 			t.api.sendMessage({ chat_id: 1, text: "hi" }),
-		).resolves.toEqualTypeOf<TelegramMessage>();
+		).returns.resolves.toEqualTypeOf<TelegramMessage>();
 	});
 
 	it("getMe with suppress returns TelegramError | TelegramUser", () => {
-		expectTypeOf(
+		expectTypeOf(() =>
 			t.api.getMe({ suppress: true }),
-		).resolves.toEqualTypeOf<TelegramError<"getMe"> | TelegramUser>();
+		).returns.resolves.toEqualTypeOf<TelegramError<"getMe"> | TelegramUser>();
 	});
 });
 
 describe("MaybeSuppressedReturn", () => {
 	it("true returns union", () => {
-		expectTypeOf<
-			MaybeSuppressedReturn<"sendMessage", true>
-		>().toEqualTypeOf<TelegramError<"sendMessage"> | TelegramMessage>();
+		expectTypeOf<MaybeSuppressedReturn<"sendMessage", true>>().toEqualTypeOf<
+			TelegramError<"sendMessage"> | TelegramMessage
+		>();
 	});
 
 	it("undefined returns just Result", () => {
@@ -113,15 +126,15 @@ describe("MaybeSuppressedReturn", () => {
 
 describe("MaybeSuppressedParams", () => {
 	it("includes suppress field", () => {
-		expectTypeOf<
-			MaybeSuppressedParams<"sendMessage", true>
-		>().toMatchObjectType<{ suppress?: true }>();
+		expectTypeOf<MaybeSuppressedParams<"sendMessage", true>>().toExtend<{
+			suppress?: true;
+		}>();
 	});
 
 	it("includes API params", () => {
-		expectTypeOf<
-			MaybeSuppressedParams<"sendMessage">
-		>().toMatchObjectType<{ chat_id: number | string; text: string }>();
+		expectTypeOf<MaybeSuppressedParams<"sendMessage">>().toExtend<
+			APIMethodParams<"sendMessage">
+		>();
 	});
 });
 
@@ -137,23 +150,26 @@ describe("Suppress", () => {
 
 describe("RequestOptions (second argument)", () => {
 	it("is Omit<RequestInit, 'method' | 'body'>", () => {
-		expectTypeOf<RequestOptions>().toMatchObjectType<{
+		expectTypeOf<RequestOptions>().toExtend<{
 			signal?: AbortSignal | null;
 			headers?: HeadersInit;
 		}>();
 	});
 
 	it("does not include method or body", () => {
-		expectTypeOf<RequestOptions>().not.toMatchObjectType<{ method: string }>();
-		expectTypeOf<RequestOptions>().not.toMatchObjectType<{ body: BodyInit }>();
+		expectTypeOf<RequestOptions>().not.toExtend<{ method: string }>();
+		expectTypeOf<RequestOptions>().not.toExtend<{ body: BodyInit }>();
 	});
 
 	it("api method accepts second argument", () => {
 		// Should compile without error
 		expectTypeOf(t.api.sendMessage).toBeFunction();
-		expectTypeOf(
-			t.api.sendMessage({ chat_id: 1, text: "hi" }, { signal: AbortSignal.timeout(5000) }),
-		).resolves.toEqualTypeOf<TelegramMessage>();
+		expectTypeOf(() =>
+			t.api.sendMessage(
+				{ chat_id: 1, text: "hi" },
+				{ signal: AbortSignal.timeout(5000) },
+			),
+		).returns.resolves.toEqualTypeOf<TelegramMessage>();
 	});
 });
 
@@ -175,14 +191,14 @@ describe("Middleware types", () => {
 
 describe("MiddlewareContext", () => {
 	it("has method and params fields", () => {
-		expectTypeOf<MiddlewareContext>().toMatchObjectType<{
+		expectTypeOf<MiddlewareContext>().toExtend<{
 			method: string;
 			params: unknown;
 		}>();
 	});
 
 	it("has optional formData", () => {
-		expectTypeOf<MiddlewareContext>().toMatchObjectType<{
+		expectTypeOf<MiddlewareContext>().toExtend<{
 			formData?: FormData;
 		}>();
 	});
@@ -190,23 +206,23 @@ describe("MiddlewareContext", () => {
 
 describe("TelegramError types", () => {
 	it("extends Error", () => {
-		expectTypeOf<TelegramError<"sendMessage">>().toMatchObjectType<Error>();
+		expectTypeOf<TelegramError<"sendMessage">>().toExtend<Error>();
 	});
 
 	it("has method field matching generic", () => {
-		expectTypeOf<TelegramError<"sendMessage">>().toMatchObjectType<{
+		expectTypeOf<TelegramError<"sendMessage">>().toExtend<{
 			method: "sendMessage";
 		}>();
 	});
 
 	it("has code as number", () => {
-		expectTypeOf<TelegramError<"sendMessage">>().toMatchObjectType<{
+		expectTypeOf<TelegramError<"sendMessage">>().toExtend<{
 			code: number;
 		}>();
 	});
 
 	it("has message as string", () => {
-		expectTypeOf<TelegramError<"sendMessage">>().toMatchObjectType<{
+		expectTypeOf<TelegramError<"sendMessage">>().toExtend<{
 			message: string;
 		}>();
 	});

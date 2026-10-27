@@ -1,113 +1,249 @@
 # wrappergram
 
-<div align="center">
-
-[![Bot API](https://img.shields.io/badge/Bot%20API-7.7+-blue?logo=telegram&style=flat&labelColor=000&color=3b82f6)](https://core.telegram.org/bots/api)
-[![npm](https://img.shields.io/npm/v/wrappergram?logo=npm&style=flat&labelColor=000&color=3b82f6)](https://www.npmjs.org/package/wrappergram)
-[![npm downloads](https://img.shields.io/npm/dw/wrappergram?logo=npm&style=flat&labelColor=000&color=3b82f6)](https://www.npmjs.org/package/wrappergram)
+[![npm](https://img.shields.io/npm/v/wrappergram)](https://www.npmjs.com/package/wrappergram)
 [![JSR](https://jsr.io/badges/@gramio/wrappergram)](https://jsr.io/@gramio/wrappergram)
-[![JSR Score](https://jsr.io/badges/@gramio/wrappergram/score)](https://jsr.io/@gramio/wrappergram)
-[![bundlejs](<https://deno.bundlejs.com/badge?q=wrappergram&treeshake=[*]&text=%22const+telegram+=+new+Telegram(process.env.BOT_TOKEN+as+string);\n\ntelegram.api.sendMessage({\n++++chat_id:+617580375,\n++++text:+%22Hello!%22,\n});%22>)](https://bundlejs.com/?q=wrappergram&treeshake=%5B*%5D&text=%22const+telegram+%3D+new+Telegram%28process.env.BOT_TOKEN+as+string%29%3B%5Cn%5Cntelegram.api.sendMessage%28%7B%5Cn++++chat_id%3A+617580375%2C%5Cn++++text%3A+%5C%22Hello%21%5C%22%2C%5Cn%7D%29%3B%22)
 
-</div>
+Wrappergram v2 is a tiny, type-safe Telegram Bot API wrapper for Node.js, Bun and Deno. The core sends JSON requests; uploads and formatting are opt-in middleware. For a full bot framework with routing and plugins, use [GramIO](https://gramio.dev).
 
-Simple and tiny code-generated **Telegram Bot API** wrapper for TypeScript/JavaScript with [file upload](https://core.telegram.org/bots/api#sending-files) support.
+## Installation
 
-🌐 **Multi-runtime** - Works on [Node.js](https://nodejs.org/), [Bun](https://bun.sh/) and [Deno](https://deno.com/)
+```sh
+npm install wrappergram
+```
 
-⚙️ **Code-generated** - For example, [code-generated and auto-published Telegram Bot API types](https://github.com/gramiojs/types))
+## Quick start
 
-🛡️ **Type-safe** - Written in TypeScript with love ❤️
+```ts
+import { Telegram } from "wrappergram";
 
-🤏 **Tiny** - Simple `sendMessage` call cost some [![bundlejs](https://edge.bundlejs.com/?text=import%20%7B%20Telegram%20%7D%20from%20%22wrappergram%22%3B%0A%0Aconst%20telegram%20%3D%20new%20Telegram%28process.env.BOT_TOKEN%29%3B%0A%0Atelegram.api.sendMessage%28%7B%0A%20%20%20%20chat_id%3A%20617580375%2C%0A%20%20%20%20text%3A%20%22Hello%21%22%2C%0A%7D%29%3B&badge)](https://bundlejs.com/?q=wrappergram&treeshake=%5B*%5D&text=%22const+telegram+%3D+new+Telegram%28process.env.BOT_TOKEN+as+string%29%3B%5Cn%5Cntelegram.api.sendMessage%28%7B%5Cn++++chat_id%3A+617580375%2C%5Cn++++text%3A+%5C%22Hello%21%5C%22%2C%5Cn%7D%29%3B%22) in bundle size. So it is a good choice for browser/serverless environments
+const token = process.env.BOT_TOKEN;
+if (!token) throw new Error("BOT_TOKEN is required");
 
-But if you need a more complete framework, then please look to [`GramIO`](https://gramio.dev/).
+const telegram = new Telegram(token);
+const message = await telegram.api.sendMessage({
+    chat_id: "@gramio_forum",
+    text: "Hello, world!",
+});
+console.log(message.message_id);
+```
 
-### Usage
+Keep bot tokens on a trusted backend, never in browser bundles.
+
+## API results and errors
+
+Methods are available through `telegram.api` and return results directly, not `{ ok, result }`: `sendMessage` returns a message, `getMe` returns a user. Methods without required parameters can be called without arguments.
+
+Failed Telegram responses throw `TelegramError` by default. It exposes `method`, `code`, `message`, `params` and `payload` (Telegram response parameters, such as `retry_after`). Pass `suppress: true` to return `TelegramError | Result` instead:
+
+```ts
+import { Telegram, TelegramError } from "wrappergram";
+
+const telegram = new Telegram("BOT_TOKEN");
+const result = await telegram.api.sendMessage({
+    chat_id: "@gramio_forum",
+    text: "Hello!",
+    suppress: true,
+});
+
+if (result instanceof TelegramError) {
+    console.error(result.method, result.code, result.message);
+} else {
+    console.log(result.message_id);
+}
+```
+
+Network failures, aborts and invalid JSON still reject the promise with `suppress: true`. Catch those at your application's boundary. Do not log tokens or complete request parameters.
+
+## Fetch options
+
+```ts
+import { Telegram } from "wrappergram";
+
+const telegram = new Telegram("BOT_TOKEN", {
+    baseURL: "https://api.telegram.org/bot",
+    fetchOptions: { headers: { "X-Custom-Header": "value" } },
+});
+
+const me = await telegram.api.getMe(undefined, {
+    signal: AbortSignal.timeout(5000),
+});
+console.log(me.username);
+```
+
+`baseURL` defaults to `https://api.telegram.org/bot`; the token and method are appended automatically. `fetchOptions` sets global options; the second API-method argument overrides them per request. `method` and `body` are managed internally. Create timeout signals per request: a global signal stays aborted after its deadline.
+
+## Middleware
+
+Middleware receives mutable `context` (`method`, `params`, optional `formData`) and `next()`. Return the result of `next()`. You can mutate parameters before the request and handle results or errors afterward.
+
+```ts
+import { Telegram, type Middleware } from "wrappergram";
+
+const timing: Middleware = async (context, next) => {
+    const start = performance.now();
+    try {
+        return await next();
+    } finally {
+        console.log(context.method, performance.now() - start);
+    }
+};
+
+const telegram = new Telegram("BOT_TOKEN", { middlewares: [timing] });
+await telegram.api.getMe();
+```
+
+For `[a, b]`, execution is `a → b → fetch → b → a`. Setting `context.formData` makes the body multipart; remaining parameters go in the query string. Let fetch generate the multipart Content-Type boundary.
+
+## File uploads
+
+```sh
+npm install @gramio/files
+```
+
+File helpers are no longer bundled or re-exported. Import them from `@gramio/files` and register `filesMiddleware`. Await asynchronous helpers such as `MediaUpload.path()` and `MediaUpload.url()`.
+
+```ts
+import { Telegram } from "wrappergram";
+import { MediaInput, MediaUpload } from "@gramio/files";
+import { filesMiddleware } from "@gramio/files/middleware";
+
+const telegram = new Telegram("BOT_TOKEN", {
+    middlewares: [filesMiddleware],
+});
+
+await telegram.api.sendPhoto({
+    chat_id: "@gramio_forum",
+    photo: await MediaUpload.path("./cute-cat.png"),
+});
+
+await telegram.api.sendDocument({
+    chat_id: "@gramio_forum",
+    document: MediaUpload.text("Hello world", "hello.txt"),
+});
+
+await telegram.api.sendMediaGroup({
+    chat_id: "@gramio_forum",
+    media: [
+        MediaInput.document(await MediaUpload.path("./report.pdf")),
+        MediaInput.document(MediaUpload.text("Summary", "summary.txt")),
+    ],
+});
+```
+
+With the middleware you can also pass `File`, `Blob` or `Bun.file()`. Telegram file IDs and URL strings need no middleware. See [Files](https://gramio.dev/files/overview).
+
+## Formatting
+
+```sh
+npm install @gramio/format
+```
+
+When using both, register `formatMiddleware` before `filesMiddleware` so captions are converted before multipart serialization:
+
+```ts
+import { Telegram } from "wrappergram";
+import { bold, format } from "@gramio/format";
+import { formatMiddleware } from "@gramio/format/middleware";
+import { filesMiddleware } from "@gramio/files/middleware";
+
+const telegram = new Telegram("BOT_TOKEN", {
+    middlewares: [formatMiddleware, filesMiddleware],
+});
+
+await telegram.api.sendMessage({
+    chat_id: "@gramio_forum",
+    text: format`Hello, ${bold("world")}!`,
+});
+```
+
+Pass formatted values directly, without `.toString()` or `parse_mode`. Omit the files import and middleware if you only need formatting. See [Formatting](https://gramio.dev/formatting).
+
+## Keyboards
+
+```sh
+npm install @gramio/keyboards
+```
+
+```ts
+import { Telegram } from "wrappergram";
+import { InlineKeyboard } from "@gramio/keyboards";
+
+const telegram = new Telegram("BOT_TOKEN");
+await telegram.api.sendMessage({
+    chat_id: "@gramio_forum",
+    text: "Source code",
+    reply_markup: new InlineKeyboard().url(
+        "GitHub",
+        "https://github.com/gramiojs/wrappergram",
+    ),
+});
+```
+
+Keyboard builders need no additional middleware.
+
+## Polling
 
 ```ts
 import { Telegram, getUpdates } from "wrappergram";
 
-const telegram = new Telegram(process.env.BOT_TOKEN as string);
-
-telegram.api.sendMessage({
-    chat_id: 617580375,
-    text: "Hello!",
-});
+const telegram = new Telegram("BOT_TOKEN");
 
 for await (const update of getUpdates(telegram)) {
-    console.log(update);
-
-    if (update.message?.from) {
-        telegram.api.sendMessage({
-            chat_id: update.message.from.id,
-            text: "Hi! Thanks for the message",
+    if (update.message?.text) {
+        await telegram.api.sendMessage({
+            chat_id: update.message.chat.id,
+            text: "Thanks for the message!",
         });
     }
 }
 ```
 
-This example on bundlejs cost [![bundlejs](https://deno.bundlejs.com/badge?q=wrappergram&treeshake=[*]&share=MYewdgzgLgBFCmAbeBzATgQwLYwLwzHgHcYAVJVTLACgAc0Rh4IIA6eMAN1YCEB5UgH1SfANIBRAHIBKANwAoeQmTpsrDLQCWrCBwAmAWWYQMKeNQDe8mDZjAAFhiiDNegFwwAbAEYA7AFYADgAGAGYAgBprWwQADygPACIACSREEABCRKiAXzlFADMQNBgMIgxNWGpQSFgAV1o9J3gYEAKYMygAVUbmiGplSmxpaRgrWztwCBBkVnSUagamhHzom012xd6EVixjU3gAflYChixR8YmYilUsdS0dfSMWA8s1q4mHJxd3GCXm3b7MwnM6sVxRD4fOIJGApTQZMiOMAAawgMCKJSg9haexeZmy7wmeQURPkOSAA)](https://bundlejs.com/?q=wrappergram&treeshake=%5B*%5D&share=MYewdgzgLgBFCmAbeBzATgQwLYwLwzHgHcYAVJVTLACgAc0Rh4IIA6eMAN1YCEB5UgH1SfANIBRAHIBKANwAoeQmTpsrDLQCWrCBwAmAWWYQMKeNQDe8mDZjAAFhiiDNegFwwAbAEYA7AFYADgAGAGYAgBprWwQADygPACIACSREEABCRKiAXzlFADMQNBgMIgxNWGpQSFgAV1o9J3gYEAKYMygAVUbmiGplSmxpaRgrWztwCBBkVnSUagamhHzom012xd6EVixjU3gAflYChixR8YmYilUsdS0dfSMWA8s1q4mHJxd3GCXm3b7MwnM6sVxRD4fOIJGApTQZMiOMAAawgMCKJSg9haexeZmy7wmeQURPkOSAA)
+Use one iterator per bot token. The helper tracks offsets in memory, skips Telegram API errors and propagates transport errors. It has no timeout, backoff or cancellation options. For controlled long polling, call `telegram.api.getUpdates({ offset, timeout: 30 }, { signal })` and manage offsets/retries yourself.
 
-> [!IMPORTANT]
-> Use `getUpdates` only **once** in your code otherwise it will cause double calls to [getUpdates](https://core.telegram.org/bots/api#getupdates)
-
-### Call api
-
-You can send requests to Telegram Bot API Methods via `telegram.api` with full type-safety!
+## Rate-limit retries
 
 ```ts
-const response = await telegram.api.sendMessage({
-    chat_id: "@gramio_forum",
-    text: "Hello, world!",
-});
+import { Telegram, withRetries } from "wrappergram";
 
-if (!response.ok) console.error("Something went wrong");
-else console.log(`New message id is ${response.result.message_id}`);
+const telegram = new Telegram("BOT_TOKEN");
+const message = await withRetries(() =>
+    telegram.api.sendMessage({ chat_id: "@gramio_forum", text: "Hello!" }),
+);
+console.log(message.message_id);
 ```
 
-### Send keyboards
+`withRetries` waits for `retry_after` (seconds) and retries thrown or suppressed `TelegramError` values. Other errors propagate. There is no retry limit or cancellation option. This is not a general network retry policy.
 
-For keyboards you need to install [`@gramio/keyboard`](https://www.npmjs.com/package/@gramio/keyboards) library and just use it!
+## Types
+
+All Telegram Bot API types are re-exported from `@gramio/types` (`^10.3.1` in v2.0.0), alongside middleware and request-option types.
 
 ```ts
-import { Keyboard } from "@gramio/keyboards";
-
-// telegram init
-telegram.api.sendMessage({
-    chat_id: "@gramio_forum",
-    text: "Hello, world!",
-    reply_markup: new InlineKeyboard().url(
-        "GitHub",
-        "https://github.com/gramiojs/wrappergram"
-    ),
-});
+import type {
+    TelegramMessage,
+    TelegramUpdate,
+    Middleware,
+    MiddlewareContext,
+    RequestOptions,
+} from "wrappergram";
 ```
 
-This example cost - [![bundlejs](<https://deno.bundlejs.com/badge?q=wrappergram,@gramio/keyboards&treeshake=[*],[*]&text=%22const+telegram+=+new+Telegram(process.env.BOT_TOKEN);\n\ntelegram.api.sendMessage({\n++chat_id:+617580375,\n++text:+%22Hello!%22,\n++reply_markup:+new+InlineKeyboard().url(%22GitHub%22,+%22https://github.com/gramiojs/wrappergram%22)\n});%22>)](https://bundlejs.com/?q=wrappergram%2C%40gramio%2Fkeyboards&treeshake=%5B*%5D%2C%5B*%5D&text=%22const+telegram+%3D+new+Telegram%28process.env.BOT_TOKEN%29%3B%5Cn%5Cntelegram.api.sendMessage%28%7B%5Cn++chat_id%3A+617580375%2C%5Cn++text%3A+%5C%22Hello%21%5C%22%2C%5Cn++reply_markup%3A+new+InlineKeyboard%28%29.url%28%5C%22GitHub%5C%22%2C+%5C%22https%3A%2F%2Fgithub.com%2Fgramiojs%2Fwrappergram%5C%22%29%5Cn%7D%29%3B%22)
+## Migration from v1
 
-[Read more here](https://gramio.dev/keyboards/overview)
+- Use results directly: `response.result.message_id` → `message.message_id`.
+- Replace `response.ok` checks with `try/catch` or `suppress: true` + `instanceof TelegramError`.
+- Rename `requestOptions` to `fetchOptions`.
+- Import file helpers from `@gramio/files` and register `filesMiddleware`.
+- Register `formatMiddleware` for `@gramio/format` values.
+- The class remains `Telegram`: `new Telegram(token, options)`.
 
-### Send files
+[Migration guide](https://gramio.dev/guides/upgrading#wrappergram-1-3-0-2-0-0).
 
-[`@gramio/files`](https://gramio.dev/files/overview) already used under the hood so you don't need to install it
+## Development
 
-```ts
-import { MediaUpload } from "wrappergram";
-
-telegram.api.sendPhoto({
-    chat_id: "@gramio_forum",
-    text: "Hello, world!",
-    photo: MediaUpload.path("./cute-cat.png"),
-});
-
-telegram.api.sendDocument({
-    chat_id: "@gramio_forum",
-    text: "Hello, world!",
-    photo: Bun.file("README.md"), // you can use File instance to upload files
-});
+```sh
+bun install --frozen-lockfile
+bun run typecheck
+bun test
+bun run prepublishOnly
 ```
-
-This example cost - [![bundlejs](<https://deno.bundlejs.com/badge?q=wrappergram&text=%22const+telegram+=+new+Telegram(process.env.BOT_TOKEN);+\n\ntelegram.api.sendPhoto({+\n++chat_id:+%22@gramio_forum%22,+\n++text:+%22Hello,+world!%22,+\n++photo:+MediaUpload.path(%22./cute-cat.png%22),+\n});%22>)](https://bundlejs.com/?q=wrappergram&treeshake=%5B*%5D&text=%22const+telegram+%3D+new+Telegram%28process.env.BOT_TOKEN%29%3B+%5Cn%5Cntelegram.api.sendPhoto%28%7B+%5Cn++chat_id%3A+%5C%22%40gramio_forum%5C%22%2C+%5Cn++text%3A+%5C%22Hello%2C+world%21%5C%22%2C+%5Cn++photo%3A+MediaUpload.path%28%5C%22.%2Fcute-cat.png%5C%22%29%2C+%5Cn%7D%29%3B%22)
-
-[Read more here](https://gramio.dev/files/overview)

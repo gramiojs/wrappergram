@@ -21,6 +21,8 @@
 		"long-polling"
 	],
 	"scripts": {
+		"test": "bun test",
+		"typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
 		"prepublishOnly": "bunx pkgroll"
 	},
 	"module": "./dist/index.js",
@@ -49,7 +51,7 @@
 	},
 	"type": "module",
 	"devDependencies": {
-		"@types/bun": "^1.2.9",
+		"@types/bun": "^1.3.12",
 		"mitata": "^1.0.34",
 		"pkgroll": "^2.12.1",
 		"typescript": "^5.8.3"
