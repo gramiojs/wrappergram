@@ -12,7 +12,7 @@ import type {
 import type {
 	APIMethodParams,
 	TelegramMessage,
-	TelegramUser,
+	TelegramBotFullInfo,
 } from "@gramio/types";
 
 const t = new Telegram("tok");
@@ -32,16 +32,28 @@ describe("Telegram class types", () => {
 });
 
 describe("api return types", () => {
+	it("exposes widgets, settings and callback-only Bot API 10.5 parameters", () => {
+		const checkParams = () => {
+			t.api.sendWidget({ chat_id: 1, html: "<b>Widget</b>", allow_queries: true });
+			t.api.answerWidgetQuery({ widget_query_id: "query", data: "done" });
+			t.api.setMySettings({ supports_inline_queries: false, callback_query_mode: "inline" });
+			t.api.sendMessage({
+				text: "callback reply",
+				ephemeral_message_parameters: { callback_query_id: "query" },
+			});
+		};
+		expectTypeOf(checkParams).returns.toBeVoid();
+	});
 	it("sendMessage returns Promise<TelegramMessage>", () => {
 		expectTypeOf(() =>
 			t.api.sendMessage({ chat_id: 1, text: "hi" }),
 		).returns.resolves.toEqualTypeOf<TelegramMessage>();
 	});
 
-	it("getMe returns Promise<TelegramUser>", () => {
+	it("getMe returns Promise<TelegramBotFullInfo>", () => {
 		expectTypeOf(() =>
 			t.api.getMe(),
-		).returns.resolves.toEqualTypeOf<TelegramUser>();
+		).returns.resolves.toEqualTypeOf<TelegramBotFullInfo>();
 	});
 
 	it("deleteMessage returns Promise<true>", () => {
@@ -97,10 +109,10 @@ describe("suppress types", () => {
 		).returns.resolves.toEqualTypeOf<TelegramMessage>();
 	});
 
-	it("getMe with suppress returns TelegramError | TelegramUser", () => {
+	it("getMe with suppress returns TelegramError | TelegramBotFullInfo", () => {
 		expectTypeOf(() =>
 			t.api.getMe({ suppress: true }),
-		).returns.resolves.toEqualTypeOf<TelegramError<"getMe"> | TelegramUser>();
+		).returns.resolves.toEqualTypeOf<TelegramError<"getMe"> | TelegramBotFullInfo>();
 	});
 });
 
