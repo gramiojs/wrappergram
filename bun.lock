@@ -5,7 +5,7 @@
     "": {
       "name": "wrappergram",
       "dependencies": {
-        "@gramio/types": "^10.3.1",
+        "@gramio/types": "^10.5.0",
       },
       "devDependencies": {
         "@types/bun": "^1.3.12",
@@ -66,7 +66,7 @@
 
     "@esbuild/win32-x64": ["@esbuild/win32-x64@0.25.2", "", { "os": "win32", "cpu": "x64" }, "sha512-kM3HKb16VIXZyIeVrM1ygYmZBKybX8N4p754bw390wGO3Tf2j4L2/WYL+4suWujpgf6GBYs3jv7TyUivdd05JA=="],
 
-    "@gramio/types": ["@gramio/types@10.3.1", "", {}, "sha512-K4q9QRMSpHc+B73Vxvf/Xhcbw4VlCoWH2fCUcUWT378yGvpo1i89CqOysj1ZEr4u4LdefPKxVF6b6JDVw9TYDA=="],
+    "@gramio/types": ["@gramio/types@10.5.0", "", {}, "sha512-FethPq2fc4g2MjWWaMayw0M+LgEN7w57ZIBkUwvG8EpfyupNjxDDTXlnKf6gfXAwyK7OUigWi3/Ua+Dq222n9A=="],
 
     "@jridgewell/sourcemap-codec": ["@jridgewell/sourcemap-codec@1.5.0", "", {}, "sha512-gv3ZRaISU3fjPAgNsriBRqGWQL6quFx04YMPW/zD8XMLsU32mhCCbfbO6KZFLjvYpCZ8zyDEgqsgf+PwPaM7GQ=="],
 
