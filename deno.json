@@ -10,6 +10,6 @@
         ]
     },
     "imports": {
-        "@gramio/types": "jsr:@gramio/types@^10.3.1"
+		"@gramio/types": "jsr:@gramio/types@^10.5.0"
     }
 }

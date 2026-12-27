@@ -1,6 +1,6 @@
 {
 	"name": "wrappergram",
-	"version": "2.0.0",
+	"version": "2.1.0",
 	"main": "./dist/index.cjs",
 	"description": "Simple and tiny Telegram Bot API wrapper with middleware hooks and opt-in file/format support",
 	"repository": {
@@ -57,7 +57,7 @@
 		"typescript": "^5.8.3"
 	},
 	"dependencies": {
-		"@gramio/types": "^10.3.1"
+		"@gramio/types": "^10.5.0"
 	},
 	"sideEffects": false,
 	"files": ["dist"],
